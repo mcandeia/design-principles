@@ -12,6 +12,7 @@ Good structure limits the impact of change. Things that change for different rea
 - Give each component one reason to change, tied to one group of stakeholders; split it when unrelated stakeholders' requests change it.
 - At system scale, grow through plugins on predefined extension points, so new behavior ships in the new module, not in the core.
 - Each extension describes its own capabilities and requirements instead of forcing the framework to handle every special case.
+- Extend by composing replaceable components rather than deepening class hierarchies; composition is often the more flexible of the two.
 - Keep the framework generic (discovery, schema validation, policy enforcement) with a thin registry for wiring and no extension-specific logic in the center.
 - The core defines the contracts it needs, in business terms rather than technology terms; details implement them, so source dependencies point toward the core.
 - Assemble implementations in a composition root and inject them; never construct them inside business logic.

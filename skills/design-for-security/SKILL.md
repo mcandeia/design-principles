@@ -11,8 +11,9 @@ Security emerges from how a system is designed, built, deployed and operated. De
 
 - Fail closed: errors, timeouts or missing config on auth or policy paths deny.
 - Classify data before designing the schema; combined data takes the highest classification present.
+- Systems access data, not people; human access is the exception, short-lived, scoped, approved and logged.
 - Make the pipeline the only path to production for artifacts, config and feature flags. Approval at intake is not permanent, so keep correlating deployed SBOMs with new vulnerabilities.
-- Treat input crossing a trust boundary as untrusted, internal callers included.
+- Treat input crossing a service or trust-zone boundary as untrusted, internal callers included.
 - Enforce agent authority in tool code, not prompts, and treat retrieved content as data.
 - Contain an intrusion before restoring, and restore only from verified clean sources.
 

@@ -11,6 +11,7 @@ Make growth repeatable: build from units that can be replicated, distributed or 
 
 - Identify the dimension that is growing and the current bottleneck; relieve that constraint, then find the next one.
 - Keep workers stateless and interchangeable, with no sticky sessions and no shared mutable state.
+- Where replicas are eventually consistent, guarantee read-your-own-writes: after a write, that user sees it or something newer.
 - Vertical scaling is usually simplest until one machine reaches its practical limit; design for horizontal early, scale out when the workload requires it.
 - Treat a growing queue as a capacity shortage, and refuse work rather than accept more than you can process.
 - Give each service its own data and read across services through APIs or events, never shared SQL; if a flow keeps needing atomic updates across services, question the boundary first.
