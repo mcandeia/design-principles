@@ -14,6 +14,6 @@ Every production change earns trust through one automated, reproducible path tha
 - Keep gates few and explicit: block on missing evidence, leave advisory findings as warnings.
 - Derive cache keys from all inputs; clearing the cache must only slow the build.
 - Run fork builds without secrets, and keep policy checkpoints outside team build files.
-- Serve AI agents as build-platform users with scoped permissions, never a way around the trusted path; agent review stays advisory and off the critical path by default (deterministic standards block), except where platform use is mandatory.
+- Serve AI agents as build-platform users with scoped permissions, never a way around the trusted path; general agent code review stays advisory and off the critical path; deterministic standards block.
 
 Source: https://design-principles.info/principles/ci/
