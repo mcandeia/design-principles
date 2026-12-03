@@ -12,7 +12,7 @@ Failure is a normal operating condition. The goal is not to prevent every failur
 - Retry only transient failures, only idempotent operations, and only within the remaining deadline; fail deterministic errors immediately.
 - Propagate the end-to-end deadline, not a static timeout; under degradation, skip work instead of waiting longer.
 - Use one circuit breaker per endpoint, model or instance, never one shared across independent dependencies.
-- Restart only when the process itself is unhealthy or can't guarantee its invariants, not to repair a down dependency; keep liveness checks shallow and local.
+- When recovering from a failure, restart only when the process itself is unhealthy or can't guarantee its invariants, not to repair a down dependency; keep liveness checks shallow and local.
 - Under overload, shed low-priority and already-expired requests first.
 - Own recovery inside the service boundary and expose only the public failure contract (status codes, deadlines, backoff hints).
 
