@@ -10,7 +10,7 @@ Treat infrastructure as disposable, declarative code, and choose each model per 
 **Why:** The system that runs production is itself production; if the IaC pipeline is down, you cannot deploy, patch or recover.
 
 - Default to the highest managed abstraction, and drop down only for a real constraint (compliance, custom kernel, sustained cost, specialized hardware).
-- Make manual production changes impossible on the normal path; emergency access stays a separate, audited, temporary path.
+- Make manual production changes impossible on the normal path.
 - Declare the desired end state, not steps, and resolve module dependencies through discovery, never hardcoded IDs.
 - Establish tenant identity at the entry point, propagate it immutably, and enforce isolation on every request, query and trust boundary.
 - Applications consume only the production of in-house foundational infrastructure, never its dev or staging.
