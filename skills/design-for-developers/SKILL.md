@@ -1,14 +1,15 @@
 ---
-name: designing-developer-centric-platforms
-description: Apply when designing or reviewing an internal developer platform, its abstractions, self-service capabilities, developer interfaces (portal, CLI, API), governance enforcement, or how to measure platform success.
+name: design-for-developers
+description: Apply when designing or reviewing an internal developer platform, its abstractions, self-service capabilities, developer interfaces (portal, CLI, API), pre-merge validation, governance enforcement, AI on the platform, or how to measure platform success.
 ---
 
-# Designing Developer-Centric Platforms
+# Design for Developers
 
 Shift down: the platform absorbs shared operational burden and encodes governance into the default path, so teams own products without rebuilding foundations.
 
 ## Governance and Abstraction
 
+- **Build a common platform foundation from the start, whatever the organization's size.**
 - **Make secure the default, not the result of review.** Exceptions must be explicit and controlled.
 - **Encode policy as code and automated gates that every service inherits.**
 - **Model what developers need, not how it is built.** Keep the developer contract stable while the implementation changes underneath.
@@ -30,9 +31,10 @@ Shift down: the platform absorbs shared operational burden and encodes governanc
 
 - **Make infrastructure self-service through one command or config; no tickets.**
 - **Expose one model through every interface with the same objects, permissions, and state.**
-- **Provide pre-merge validation: local runs, a cloud inner loop deploying directly, and feature-branch deploys.**
+- **Provide pre-merge validation in real platform conditions:** local runs, a direct cloud inner loop where security allows it, otherwise feature-branch deploys through the standard pipeline.
 - **Provide ephemeral environments with isolation, quotas, and automatic cleanup.**
-- **Feed AI the platform's shared model; AI review findings come with a concrete fix.**
+- **Feed AI the platform's shared model, and have every AI review finding carry a concrete fix the developer can accept or reject.**
+- **Turn organizational practices into explicit, standardized, enforceable platform capabilities** so AI can act as an operator, not just an assistant.
 
 ## Operating and Measuring
 

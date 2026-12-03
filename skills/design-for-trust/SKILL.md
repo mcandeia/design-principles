@@ -19,8 +19,10 @@ Trust no request by location or shared secret; make every request prove who it i
 
 - **Match authentication strength to the action's risk; require step-up proof for sensitive operations.**
 - **Keep sessions short-lived, revocable and theft-resistant.**
-- **Delegate authentication to an IdP via federation** (OIDC, SAML) so apps never handle user credentials; prefer passkeys/WebAuthn over passwords.
+- **Once several applications share users, delegate authentication to an IdP via federation** (OIDC, SAML) instead of each app handling credentials; direct authentication suits only a single isolated app. Prefer passkeys/WebAuthn over passwords.
 - **Issue identity as signed claims that receivers verify locally** with the issuer's public key, without calling the IdP per request.
+- **Prove authenticity and integrity with signatures, not by encrypting with a shared key;** confidentiality is a separate problem.
+- **Anchor every verification chain in a deliberately established and protected root of trust** (OS trust store, TPM, HSM); verification is only as strong as that root.
 
 ## Authorization
 
@@ -32,7 +34,7 @@ Trust no request by location or shared secret; make every request prove who it i
 ## Zero Trust
 
 - **Assume breach:** each layer assumes the previous one failed.
-- **Grant nothing for network location; authenticate every request independently;** a prior request or session is no evidence.
+- **Grant nothing for network location; make every request present its own proof, verified each time.** A session credential counts only when checked on that request; trust never carries over from a prior request.
 - **Make each service authenticate and authorize its caller** (microsegmentation by identity).
 - **Use cryptographic workload identity** (mTLS, SPIFFE, OIDC federation for cloud roles) instead of shared secrets.
 

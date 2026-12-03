@@ -1,6 +1,6 @@
 ---
 name: design-to-be-built
-description: Apply when designing or reviewing a CI pipeline, build configuration, merge policy, artifact publishing, build security, or build performance, including CI that must absorb AI-generated changes.
+description: Apply when designing or reviewing a CI pipeline, build configuration, merge policy, artifact publishing and retention, build security, or build performance, including CI used by AI agents or absorbing AI-generated changes.
 ---
 
 # Design to Be Built
@@ -31,17 +31,17 @@ Every change earns trust through one automated, reproducible path that ends in a
 - **Block secrets with automated scanning; rotate any that reached version control. Pin, scan, and source dependencies from trusted repositories.**
 - **Keep gates few and explicit; block on missing evidence, leave advisory findings as warnings.** Tune security rules to avoid ignored noise.
 - **Apply least privilege to repo access and to each build job; run fork builds without secrets.**
-- **Give artifacts immutable identities that are never reassigned; sign them and verify digest and signature before deploy.**
+- **Give artifacts immutable identities that are never reassigned; sign them and verify digest and signature before deploy.** Retain them by operational need (rollback, audit, compliance), not a uniform period.
 
 ## Platform, Performance, Developer Experience
 
-- **Provide a paved path: templates, defaults, managed steps; keep policy checkpoints outside team build files.**
-- **Keep build configuration as code in version control, not in a web UI.**
+- **Provide a paved path: templates, defaults, managed steps, build configuration as code in version control;** keep policy checkpoints outside team build files.
 - **Optimize the critical feedback path; parallelize independent stages; run slow checks asynchronously against the exact artifact while still able to block it.**
 - **Derive cache keys from all inputs; clearing the cache must only slow the build.**
 - **Test only the build-matrix configurations that are real compatibility requirements.**
 - **Make failures actionable, checks runnable locally, and notify only those who can act.**
 - **Measure queue time, time to feedback (percentiles), and separate change failures from infrastructure failures.**
-- **Treat AI-generated changes like any other: add advisory, specialized multi-agent review early, and encode deterministic standards as automated checks.**
+- **Treat AI-generated changes like any other: run specialized agent review early as advisory PR feedback off the critical path,** and encode deterministic standards as blocking checks.
+- **Serve AI agents as build-platform users:** programmable interfaces, structured feedback and scoped permissions, never a way around the trusted path.
 
 Source: https://design-principles.info/principles/ci/

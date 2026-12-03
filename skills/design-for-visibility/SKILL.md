@@ -1,9 +1,9 @@
 ---
-name: design-for-observability-and-visibility
-description: Apply when adding logging, metrics, tracing or events to a service; designing error responses and error handling; defining SLOs, dashboards or alerts; choosing sampling and retention; or building shared telemetry platforms and investigation tooling.
+name: design-for-visibility
+description: Apply when adding logging, metrics, tracing or events to a service, designing error responses and error handling, adding real-user or synthetic monitoring, defining SLOs, dashboards or alerts, choosing sampling and retention, or building shared telemetry platforms and AI-assisted investigation tooling.
 ---
 
-# Design for Observability & Visibility
+# Design for Visibility
 
 Design systems to produce the evidence that explains what happened, where and why, before an incident needs it.
 
@@ -14,6 +14,7 @@ Design systems to produce the evidence that explains what happened, where and wh
 - **Attach context to every signal:** correlation IDs, version, environment, dependency, user impact.
 - **Measure user-facing outcomes** (Latency, Traffic, Errors, Saturation, as SLIs/SLOs); when metrics and reality diverge, trust reality.
 - **Track critical user journeys and business events as first-class signals.**
+- **Measure what users actually experience with real-user monitoring, and probe critical journeys continuously with synthetic checks** so you see breakage server metrics miss, before users report it.
 - **Make every measurement sliceable by high-cardinality dimensions** (version, region, endpoint, flag, deploy).
 - **Make dependencies visible both ways,** including who consumes your component.
 - **Put on dashboards only metrics that drive a decision; automate the response where possible.**
@@ -24,7 +25,7 @@ Design systems to produce the evidence that explains what happened, where and wh
 - **Capture metrics, traces, logs and dependency calls automatically** with service, version, environment, region and trace IDs.
 - **Use one shared vocabulary, one queryable investigation plane, and day-one dashboards, alerts and runbooks.**
 - **Record every change (deploys, config, flags, secret rotations) as a structured event.**
-- **Design sampling and retention by value:** keep complete traces on errors and slow paths, thin routine traffic; control cardinality, sampling and retention.
+- **Design sampling and retention by value:** keep complete traces on errors and richer capture on slow paths, thin routine traffic; control cardinality, sampling and retention.
 - **Redact secrets and personal data at the source.**
 
 ## Errors
@@ -36,10 +37,11 @@ Design systems to produce the evidence that explains what happened, where and wh
 
 ## Alerting
 
-- **Alert on sustained user impact against request-based SLOs,** not on individual failures or per-component metrics.
+- **Page on sustained user impact against request-based SLOs (or data and security risk), not on individual failures or per-component metrics;** ticket early warnings that need action before they become incidents.
 - **Use burn rate:** fast burn pages, slow burn tickets; combine long and short windows with AND.
 - **Make every alert a page, a ticket (auto-escalating past its deadline) or an observable auto-remediation, with an owner and defined action;** anything informational is not an alert.
 - **Route alerts centrally, define them as reviewed code, and detect UI-vs-code drift.**
 - **Turn visibility gaps from post-mortems and on-call retros into owned work.**
+- **Use AI to correlate evidence and draft post-mortems while engineers validate conclusions, and capture investigation prompts and actions as telemetry.**
 
 Source: https://design-principles.info/principles/visibility/

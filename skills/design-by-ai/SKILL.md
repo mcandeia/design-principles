@@ -1,9 +1,9 @@
 ---
-name: software-design-in-the-age-of-ai
+name: design-by-ai
 description: Apply when building or productionizing an LLM agent, exposing capabilities for agents (APIs, MCP), generating code or tests with AI, deciding what humans must review, writing specs for coding agents, or controlling the growth of AI-generated code.
 ---
 
-# Software Design in the Age of AI
+# Design by AI
 
 Keep the engineering foundations; build reliability around the model, and make intent, not generated code, the source of truth.
 
@@ -22,18 +22,18 @@ Keep the engineering foundations; build reliability around the model, and make i
 
 ## Lifecycle
 
-- **Make requirements and acceptance criteria precise enough for an agent to act on;** have the agent ask clarifying questions before generating.
-- **Use AI to compare design alternatives systematically;** a human makes the final call.
-- **Derive tests from reviewed requirements, not from the generated code.**
+- **Make requirements and acceptance criteria precise enough for an agent to act on;** the agent asks only about product direction or irreversible actions and otherwise proceeds.
+- **Use AI to compare design alternatives systematically.**
 - **Automate routine deployment decisions and escalate high-risk changes for human approval.**
 - **Feed production signals back into the loop:** intent, design, generate, validate, deploy, observe, improve.
 
 ## Keep the code under control
 
 - **Don't rely on human review of every generated line as the quality control.**
+- **Don't let parallel agents and rising expectations push engineers into rushed reviews and code they have not understood;** speed still trades against quality.
 - **Provide shared capabilities through an internal developer platform and enforce that services contain only business logic;** contribute missing capabilities to the platform.
-- **Use AI review agents to block duplicated functionality and code at the wrong architectural level.**
+- **Where platform use is mandatory, let specialized review agents block merges that duplicate a platform capability or put code at the wrong architectural level.**
 - **Make specifications, contracts, schemas, DSLs and policies the source of truth;** regenerate code from refined specs instead of patching endlessly.
-- **Measure and remove dead code, unused features, redundant dependencies and duplication in CI,** using production usage to tell rarely-used from unused.
+- **Have CI agents continuously identify dead code, unused features, redundant dependencies and duplication,** using production usage to tell rarely-used from unused.
 
 Source: https://design-principles.info/principles/ai/

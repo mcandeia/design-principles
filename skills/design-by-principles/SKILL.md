@@ -1,6 +1,6 @@
 ---
 name: design-by-principles
-description: Apply when making or reviewing a design or architecture decision, scoping a change that crosses team or service boundaries, tempted by a shortcut or "clean it up later", deciding what to build now versus defer, deviating from a principle, or using AI to propose a design.
+description: Apply when making or reviewing a design or architecture decision, choosing an architectural style or quality priorities, scoping a change that crosses team or service boundaries, tempted by a shortcut or "clean it up later", deciding what to decide now versus defer, deviating from a principle, or using AI to propose a design.
 ---
 
 # Design by Principles
@@ -9,25 +9,20 @@ Make deliberate design decisions before accumulated complexity makes them for yo
 
 ## Mindset
 
+- **Treat every decision as design,** from naming a variable to choosing infrastructure; small choices ripple across the system and the organization, so design is everyone's responsibility.
 - **Align every change with an agreed system vision,** not only local reasonableness.
 - **Design for the whole system, not your ticket, team or service boundary;** go into others' territory when the system needs it.
 - **Start from the real context:** business, customers, budget, people, existing stack, legacy and constraints.
-- **Model the business:** name and shape code after domain concepts, with guarantees matching their business meaning (DDD).
-
-## Keep complexity under control
-
 - **Choose what serves the system over time, not the easiest option today.**
-- **Treat simplicity as the first principle;** accept the problem's complexity and eliminate the complexity you add.
-- **Build only what is needed now (YAGNI); earn each level of sophistication with an actual constraint.**
-- **Before optimizing, ask whether the thing should exist;** delete, simplify and merge first, then optimize only what measurably matters.
-- **Absorb complexity inside the system so consumers don't:** sensible defaults, automatic recovery, clear errors.
 
-## Design with purpose
+## Architecture
 
+- **Derive the architecture from functional and non-functional requirements;** pick a style whose strengths match the critical requirements and whose costs you can afford.
+- **Choose a profile of qualities** (scalability, resilience, security, performance, availability, testability, visibility) **for the context, and state what you sacrifice.**
+- **Design the failure path alongside the happy path:** failed dependencies, traffic surges, bad data, human error.
 - **Invest design where change is expected:** strong boundaries, abstractions and tests for volatile areas; keep stable areas simple.
 - **Decide early what is expensive to retrofit or reverse** (communication, where state lives, failure handling, security); defer capacity and sophistication.
-- **Fix causes, not symptoms;** keep asking why before adding a workaround.
-- **Build clean enough today and refactor continuously as part of normal work.** Take technical debt only when explicit, bounded, justified and scheduled for revisit.
+- **Take technical debt only when it is explicit, bounded, justified and scheduled for revisit.**
 
 ## Making and living with decisions
 
@@ -42,7 +37,6 @@ Make deliberate design decisions before accumulated complexity makes them for yo
 ## With AI
 
 - **Give AI your context; you stay responsible for fitting its ideas to reality.**
-- **Use AI to plan, widen the design space and critique the design before it generates code.**
 - **Keep useful prompts with ADRs as design context, not as a substitute for them.**
 
 Source: https://design-principles.info/principles/design/

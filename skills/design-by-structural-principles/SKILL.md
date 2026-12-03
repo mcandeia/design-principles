@@ -1,6 +1,6 @@
 ---
 name: design-by-structural-principles
-description: Apply when deciding where code belongs, splitting or merging modules, adding a new variant or format to existing code, wiring a database/framework/vendor into business logic, or reviewing a diff that adds a conditional on kind or a technical dependency to the core.
+description: Apply when deciding where code belongs, splitting or merging modules, deciding which component owns a requirement, designing a plugin or extension mechanism, or deciding where contracts live and where implementations get constructed.
 ---
 
 # Design by Structural Principles
@@ -9,31 +9,28 @@ Structure the system so a change stays local: separate concerns, give each one o
 
 ## Separation of Concerns
 
-- **Put business rules, presentation, storage and integration in distinct components**, at every scale from function to service.
-- **Keep what changes together together.** Each separated unit must be cohesive around one purpose; separation must not become fragmentation.
+- **Separate concerns at every scale, from functions and classes to modules and services.**
 - **Give every boundary an explicit contract** of what it provides, so neither side relies on hidden assumptions or shared internals.
 
 ## Single Responsibility (SRP)
 
-- **Give each component one reason to change, tied to one group of stakeholders.** Several related operations can share one responsibility.
+- **Use SoC to decide what to separate and SRP to decide who owns each responsibility.**
+- **Define each responsibility by what the component does, which decisions belong to it, and where its boundary ends,** so every requirement has an obvious home.
+- **Give each component one reason to change, tied to one group of stakeholders.** A responsibility is a coherent reason to evolve, not an operation; several related operations can share one.
 - **Split a component when unrelated stakeholders' requests change it.**
 
 ## Open-Closed (OCP)
 
-- **Add new behavior as a new implementation of an interface, not as another `if kind == ...` in the core.**
-- **Prefer composition over inheritance for extension.**
-- **Grow systems through plugin extension points; let each extension describe its own capabilities and requirements.**
-- **Keep the framework generic:** discovery, schema validation, policy enforcement and a thin registry; no extension-specific logic in the center.
-- **Add extension points only when variation is real or visible,** not for hypothetical requirements.
+- **Let the core work against a contract without knowing which implementation is behind it.**
+- **Prefer composition over inheritance for extension;** components can be replaced or combined without reshaping class hierarchies.
+- **At system scale, grow through plugins on predefined extension points;** each plugin implements its own behavior, not the core.
+- **Let each extension describe its own capabilities and requirements** instead of making the framework handle every special case.
+- **Keep the framework generic:** discovery, schema validation, policy enforcement and a thin registry for wiring; no extension-specific logic in the center.
 
 ## Dependency Inversion (DIP)
 
-- **Keep the core (business rules) independent of details** (databases, frameworks, external services): a detail is anything replaceable without changing the rules.
+- **Treat as a detail anything replaceable without changing the business rules** (a database, a framework, an external service).
 - **Let the core define the contracts it needs; details implement them,** so source dependencies point toward the core.
-- **Phrase contracts in business needs** ("send a notification"), not technology ("send an email via X").
-- **Abstract only dependencies that may change,** not every dependency.
-- **Inject implementations from outside via a composition root** (Dependency Injection); never construct them inside business logic.
-- **Keep SQL, framework annotations and vendor SDK calls out of domain code.**
-- **Test the core against stubs or mocks of its contracts, without infrastructure.**
+- **Inject implementations from outside, assembled in a composition root** (by hand or with a DI framework); never construct them inside business logic.
 
 Source: https://design-principles.info/principles/structure/

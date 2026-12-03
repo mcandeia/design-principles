@@ -9,13 +9,13 @@ Define the workload and a percentile objective, measure where time goes, remove 
 
 ## Targets
 
-- **State SLOs as a user-visible outcome plus a percentile (p95/p99/p999) plus a load condition.** Never use averages, and never a latency target without a throughput or concurrency target.
+- **State SLOs as a user-visible outcome plus a percentile (p95/p99/p999) plus a load condition.** Averages hide the tail: design for the tail when it matters to users, and never set a latency target without a throughput or concurrency target.
 - **Keep headroom; never run permanently near saturation.**
-- **Stop spending on latency once further gains no longer justify the cost.**
+- **Meet the required performance with no more resources than necessary, and stop spending on latency once further gains no longer justify the cost.**
+- **Engineer security and performance together instead of trading one away; keep performance inside the envelope reliability sets.**
 
 ## Method
 
-- **Measure, change one thing, measure again.** Find the bottleneck on the critical path from data, not intuition, using realistic workloads with warm-up, repeats and noise controlled.
 - **Optimize only proven hot paths, and isolate the resulting complexity behind a clean interface.**
 - **Fix performance before scaling.** Scaling should multiply good performance, not mask bad performance.
 - **Put latency budgets, load tests and regression checks in design and CI.** Load test until saturation to find the operating envelope.
