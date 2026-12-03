@@ -13,7 +13,7 @@ Design the system to produce the evidence that explains what happened, where and
 - Measure what users actually experience with real-user and synthetic monitoring; when metrics and reality diverge, trust reality.
 - Return a trace ID with every error, and group errors by cause, not message.
 - Page on sustained user impact against SLOs using burn rate, not on individual failures or per-component metrics; anything informational is not an alert.
-- Keep complete traces on errors and slow paths, thin routine traffic, and redact secrets and personal data at the source.
+- Keep complete traces on errors and richer capture on slow paths, thin routine traffic, and redact secrets and personal data at the source.
 - AI amplifies observability, it cannot replace it; engineers validate the conclusions it drafts.
 
 Source: https://design-principles.info/principles/visibility/
