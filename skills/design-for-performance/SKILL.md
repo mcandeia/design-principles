@@ -13,7 +13,7 @@ Fast enough is defined against a workload and a measurable objective. Find where
 - Fix performance before scaling; scaling should multiply good performance, not mask bad performance.
 - Optimize only proven hot paths, and isolate the resulting complexity behind a clean interface.
 - Load test until saturation to find the operating envelope, not merely to prove expected traffic works, and keep headroom.
-- Hedge only idempotent reads, and only the tail; tail latency compounds across fan-out.
-- For LLMs, measure time to first token apart from generation speed, and plan capacity in tokens and concurrency, not requests per second.
+- Hedge only latency-sensitive idempotent reads, and only the tail; tail latency compounds across fan-out.
+- For LLMs, measure time to first token apart from generation speed, and plan capacity in tokens and concurrency, not requests per second alone.
 
 Source: https://design-principles.info/principles/performance/

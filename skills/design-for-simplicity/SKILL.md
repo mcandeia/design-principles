@@ -5,7 +5,7 @@ description: Apply when deciding whether a problem or requirement is worth solvi
 
 # Design for Simplicity
 
-Accept the complexity the problem requires and remove the complexity the solution adds. Measure complexity by friction (teams per change, components touched, time to a safe change), not by code size.
+Accept the complexity the problem requires and remove the complexity the solution adds. Measure complexity by friction (teams per change, components touched, time to a safe change), not by code size alone.
 
 **Why:** Complexity accumulates through requirements, dependencies and exceptions that each seem reasonable on their own.
 

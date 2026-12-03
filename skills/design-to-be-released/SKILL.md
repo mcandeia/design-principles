@@ -12,7 +12,7 @@ A release is a versioned, resolved system state, not a sequence of steps. Define
 - Release immutable artifacts referenced by digest, never floating tags or rebuilt binaries.
 - Invest in strong tests before release sophistication; no release architecture saves a project with weak tests.
 - Redesign irreversible transitions (schemas, destructive migrations, protocols) into coexisting, reversible steps, prepare then activate, and prove rollback with upgrade-downgrade tests.
-- Don't make the release pipeline a courier for application secrets; workloads obtain their own through workload identity.
+- Don't make the release pipeline a courier for application secrets; workloads obtain their own through workload identity wherever possible.
 - Judge service health, not deployment status, and roll back to known-good when safe instead of debugging forward.
 - Keep Git for reviewable desired state; move frequently changing runtime data elsewhere and question automation that floods it with mechanical pull requests.
 

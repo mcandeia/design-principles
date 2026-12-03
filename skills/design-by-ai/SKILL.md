@@ -10,7 +10,7 @@ The surface changes, the engineering foundations remain. Build reliability aroun
 **Why:** Agents now produce code faster than humans can read it, so human review of every line can no longer be the foundation of quality.
 
 - Fix broken foundations before adding AI, and use AI to repair them.
-- When generated code grows complex or inconsistent, refine the spec and regenerate it instead of patching endlessly.
+- When generated code becomes too complex, inconsistent or hard to maintain, consider refining the spec and regenerating it rather than patching endlessly.
 - Promote an agent to domain expert only on evidence at volume, and give every expert a named human owner.
 - Services contain only business logic; where platform use is mandatory, specialized compliance agents may block merges that duplicate a platform capability or sit at the wrong architectural level.
 - Expose business capabilities through APIs and protocols such as MCP; UI becomes something the agent renders when needed.
