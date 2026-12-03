@@ -1,36 +1,19 @@
 ---
 name: design-by-structural-principles
-description: Apply when deciding where code belongs, splitting or merging modules, deciding which component owns a requirement, designing a plugin or extension mechanism, or deciding where contracts live and where implementations get constructed.
+description: Apply when deciding where code belongs or which component owns a requirement, splitting or merging modules, designing a plugin or extension mechanism, or deciding where contracts live and where implementations are constructed.
 ---
 
 # Design by Structural Principles
 
-Structure the system so a change stays local: separate concerns, give each one owner, extend without modifying, and point dependencies at the core.
+Good structure limits the impact of change. Things that change for different reasons evolve independently, and the system grows by adding modules against contracts the core owns, not by editing the core.
 
-## Separation of Concerns
+**Why:** A system can work perfectly today and still be poorly designed for tomorrow; the real test comes when something changes.
 
-- **Separate concerns at every scale, from functions and classes to modules and services.**
-- **Give every boundary an explicit contract** of what it provides, so neither side relies on hidden assumptions or shared internals.
-
-## Single Responsibility (SRP)
-
-- **Use SoC to decide what to separate and SRP to decide who owns each responsibility.**
-- **Define each responsibility by what the component does, which decisions belong to it, and where its boundary ends,** so every requirement has an obvious home.
-- **Give each component one reason to change, tied to one group of stakeholders.** A responsibility is a coherent reason to evolve, not an operation; several related operations can share one.
-- **Split a component when unrelated stakeholders' requests change it.**
-
-## Open-Closed (OCP)
-
-- **Let the core work against a contract without knowing which implementation is behind it.**
-- **Prefer composition over inheritance for extension;** components can be replaced or combined without reshaping class hierarchies.
-- **At system scale, grow through plugins on predefined extension points;** each plugin implements its own behavior, not the core.
-- **Let each extension describe its own capabilities and requirements** instead of making the framework handle every special case.
-- **Keep the framework generic:** discovery, schema validation, policy enforcement and a thin registry for wiring; no extension-specific logic in the center.
-
-## Dependency Inversion (DIP)
-
-- **Treat as a detail anything replaceable without changing the business rules** (a database, a framework, an external service).
-- **Let the core define the contracts it needs; details implement them,** so source dependencies point toward the core.
-- **Inject implementations from outside, assembled in a composition root** (by hand or with a DI framework); never construct them inside business logic.
+- Give each component one reason to change, tied to one group of stakeholders; split it when unrelated stakeholders' requests change it.
+- At system scale, grow through plugins on predefined extension points, so new behavior ships in the new module, not in the core.
+- Each extension describes its own capabilities and requirements instead of forcing the framework to handle every special case.
+- Keep the framework generic (discovery, schema validation, policy enforcement) with a thin registry for wiring and no extension-specific logic in the center.
+- The core defines the contracts it needs, in business terms rather than technology terms; details implement them, so source dependencies point toward the core.
+- Assemble implementations in a composition root and inject them; never construct them inside business logic.
 
 Source: https://design-principles.info/principles/structure/
