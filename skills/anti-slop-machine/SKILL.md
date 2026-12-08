@@ -2,7 +2,8 @@
 name: anti-slop-machine
 description: >-
   Audit every generated patch and line of code against the user's literal
-  session prompt as ground truth to eliminate unnecessary complexity. Invoke
+  session prompt as ground truth (and PostHog Coherence specs, boundaries, and
+  invariants when available) to eliminate unnecessary complexity. Invoke
   whenever the user asks to use anti-slop-machine or anti-sloppery-machine.
 ---
 
@@ -28,11 +29,11 @@ Ground truth is only the user's literal prompt stored as plain text, with number
 - Enforce boundary purity: a prompt quote grounds a concept existing, never placing a domain- or modality-specific concept inside a generic contract or layer.
 - Keep the promise when changing the implementation: do not require more from callers or provide less than promised, and never weaken checks or tests to make a change pass.
 
-**Coherence and drift checks**
+**Coherence and drift checks (integrates with [PostHog Coherence](https://github.com/PostHog/coherence) when available)**
 - Catch duplicated definitions (restatements): copied constants, lists, regexes, `===` chains, or parsers that already exist elsewhere in the codebase.
 - Catch hand-typed lists: string arrays or mappings re-typed by hand instead of deriving from an existing union, enum, registry, or folder structure.
 - Catch retired imports and repeated plumbing motifs: re-introducing old imports or hand-rolling multi-step I/O or glue when a shared wrapper already exists.
-- Respect component boundaries and chokepoints: no cyclic imports, upward layer crossings, reaching past exposed surfaces, or bypassing an existing security or scoping chokepoint.
+- Respect component boundaries, invariants, and chokepoints: no cyclic imports, upward layer crossings, reaching past exposed surfaces, weakening declared invariants, or bypassing an existing security or scoping chokepoint.
 - Keep vocabulary consistent: reuse the codebase's established domain terms instead of inventing synonyms.
 - Keep tests falsifiable: every test must actually fail if the invariant or promise breaks; flag tautological or mocked-away tests.
 - Eliminate timing hacks, redundant serialization where native objects already cross the boundary, repeated `<any>` noise, and unsound `as` casts that fabricate missing fields.
@@ -63,9 +64,16 @@ EOF
 
 ### 2. Run cheap checks, then adversarial review on every patch
 
-If the repository already has fast deterministic checks (such as typecheck, lint, or structural boundary checks), run them first to catch cheap drift before spending multi-agent inference.
+If the repository already has fast deterministic checks (such as typecheck or lint), run them first to catch cheap structural drift before spending multi-agent inference.
 
-Then run `review` with `--base <ref>`, `--uncommitted`, or a piped unified diff on stdin. It runs `claude`, `codex`, and `agy` in parallel (configurable via `--reviewers`, with optional `--claude-model <model>` or `ANTI_SLOP_CLAUDE_MODEL`) against the stored literal prompt and the patch, printing a `SUMMARY:` line and exiting `0` only if every reviewer succeeds with `Verdict: PASS` (`2` on any `FAIL`, `1` on CLI error):
+**Optional PostHog Coherence integration:** When `review` detects a `coherence.config.json` covering the changed files (at the repo root or a touched subdirectory), it automatically:
+- runs `coherence spec --check`, `coherence boundaries --check`, and (when `"test"` is configured) `coherence run` if the `coherence` CLI is installed, cleaning up any transient `.coherence/` directory if it did not exist beforehand;
+- passes the check results and relevant `*.spec.md` invariants/boundaries into the reviewers so patches are audited against both the literal prompt and declared invariants;
+- fails the review (`coherence=FAIL`, exit `2`) if any spec, boundary, or invariant check fails.
+
+When Coherence is not configured or not installed, `review` skips it cleanly with zero setup required.
+
+Then run `review` with `--base <ref>`, `--uncommitted`, or a piped unified diff on stdin. It runs `claude`, `codex`, and `agy` in parallel (configurable via `--reviewers`, with optional `--claude-model <model>` or `ANTI_SLOP_CLAUDE_MODEL`) against the stored literal prompt and the patch, printing a `SUMMARY:` line and exiting `0` only if every reviewer (and Coherence, when present) succeeds with `Verdict: PASS` (`2` on any `FAIL`, `1` on CLI error):
 
 ```bash
 python3 <skill-dir>/scripts/anti-slop.py review \
