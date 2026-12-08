@@ -8,6 +8,7 @@ The set is complementary to [pstack](https://github.com/cursor/plugins/tree/main
 
 ## Skills
 
+- [`anti-slop-machine`](skills/anti-slop-machine/SKILL.md) — Audit every generated patch and line of code against the user's literal session prompt as ground truth to eliminate unnecessary complexity.
 - [`design-by-ai`](skills/design-by-ai/SKILL.md) — Apply when building or productionizing an LLM agent, exposing capabilities to agents, generating code or tests with AI, or deciding what keeps AI-generated code under control.
 - [`design-by-humans`](skills/design-by-humans/SKILL.md) — Apply when a decision is shaped by people more than technology, such as prioritization, quick fixes, reuse, reviews and post-mortems, team boundaries, ownership, incentives, metrics, or how engineers use AI.
 - [`design-by-principles`](skills/design-by-principles/SKILL.md) — Apply when making or reviewing a design or architecture decision, weighing quality trade-offs, deciding what to decide now versus defer, taking on technical debt, or deviating from a principle.
