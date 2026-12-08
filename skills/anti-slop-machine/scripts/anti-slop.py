@@ -37,6 +37,7 @@ Principles:
 - Keep behavior local to its domain and shared plumbing in one place; flag edits sprawling across unrelated folders as a boundary leak or missing consolidation.
 - Enforce boundary purity: a quote in the prompt justifies a concept existing, never placing a domain- or modality-specific concept inside a generic contract or layer, crossing layers upward, creating import cycles, reaching past exposed surfaces, or bypassing an existing chokepoint.
 - Catch coherence drift: duplicated definitions (restated constants, lists, regexes, parsers), hand-typed lists that already exist as types/enums/registries, retired imports where a shared wrapper exists, repeated I/O plumbing motifs, renamed domain terms, and tautological tests that cannot fail when the promise breaks.
+- Require falsifiable verification of fixes: flag bug-fix patches that omit a regression test or mock away the runtime boundary that actually broke; when the boundary cannot be exercised in-process, flag what remains unverified.
 - Cut speculative flags, fallbacks, premature abstractions, indirection, and unused layers.
 - Flag microtask timing guesses, redundant serialization where native objects already cross the boundary, repeated `<any>` noise, and unsound `as` casts that fabricate missing required fields as SIMPLIFY.
 - Keep outward promises ("do not require more or provide less") and do not weaken checks to make changes pass.
