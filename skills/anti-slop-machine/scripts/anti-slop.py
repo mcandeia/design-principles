@@ -40,7 +40,7 @@ Principles:
 Leave lines that trace directly to the literal prompt unflagged. Classify every other non-trivial added or changed hunk into one of:
 - DELETE: No ground truth in the literal prompt and not needed. State the exact cut.
 - SIMPLIFY: Intent is grounded in the prompt, but implementation adds accidental complexity, duplication/drift, boundary or chokepoint leakage, timing hacks, or type lies. State the simpler replacement.
-- CLARIFY: No ground truth in the literal prompt, yet genuinely looks necessary. State the question, the concrete tradeoffs of keeping vs cutting, and whether a third option dissolves the dichotomy instead of forcing an artificial A-or-B choice.
+- CLARIFY: No ground truth in the literal prompt, yet genuinely looks necessary. State the question, the concrete tradeoffs of keeping vs cutting, and actively try to kill the false dichotomy with a third option that lets us have the cake and eat it too instead of forcing an artificial A-or-B choice.
 
 Output format (be terse, no filler):
 For each DELETE, SIMPLIFY, or CLARIFY finding:
