@@ -36,6 +36,7 @@ Ground truth is only the user's literal prompt stored as plain text, with number
 - Respect component boundaries, invariants, and chokepoints: no cyclic imports, upward layer crossings, reaching past exposed surfaces, weakening declared invariants, or bypassing an existing security or scoping chokepoint.
 - Keep vocabulary consistent: reuse the codebase's established domain terms instead of inventing synonyms.
 - Keep tests falsifiable: every test must actually fail if the invariant or promise breaks; flag tautological or mocked-away tests.
+- Verify before claiming fixed: never tell the user a bug is fixed or a feature works unless you directly exercised the exact changed runtime path (end-to-end or via a regression test that fails before the fix and passes after without mocking away the broken boundary). When direct verification is not possible, state explicitly what was verified and what was not verified.
 - Eliminate timing hacks, redundant serialization where native objects already cross the boundary, repeated `<any>` noise, and unsound `as` casts that fabricate missing fields.
 
 ## Workflow
@@ -102,3 +103,18 @@ If reviewers disagree, inspect the cited lines and the literal prompt file yours
 ### 4. Re-review after edits
 
 After applying cuts, simplifications, or clarified changes, re-run `review` on the resulting patch. Stop once every remaining line is grounded in the literal prompt or confirmed by the user and `review` exits `0`.
+
+### 5. Verify before reporting
+
+Before telling the user a change or fix works, verify the exact runtime path that changed (live check, integration test, or a regression test that failed before the fix without mocking away the broken boundary). Never claim a fix works from static reasoning alone. If part of the path cannot be verified directly in the current environment, state clearly what was verified and what was not verified so the user knows what remains an untested hypothesis.
+
+### 6. Track slop over time (`reviews.jsonl` and `stats`)
+
+Every `review` run automatically appends a structured JSONL record to `~/.local/state/anti-slop-machine/reviews.jsonl` (overridable via `ANTI_SLOP_STATE_DIR`) containing the session ID, repo, branch, HEAD commit, changed lines, Coherence status, per-reviewer verdicts, and `DELETE` / `SIMPLIFY` / `CLARIFY` finding counts.
+
+Inspect trends across sessions or for a single repo:
+
+```bash
+python3 <skill-dir>/scripts/anti-slop.py stats --repo <path>
+python3 <skill-dir>/scripts/anti-slop.py stats --json
+```

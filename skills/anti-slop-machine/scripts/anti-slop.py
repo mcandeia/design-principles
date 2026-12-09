@@ -15,20 +15,30 @@ import shutil
 import subprocess
 import sys
 
-STATE_DIR = Path.home() / ".local" / "state" / "anti-slop-machine"
+STATE_DIR = Path(
+    os.environ.get("ANTI_SLOP_STATE_DIR")
+    or (Path.home() / ".local" / "state" / "anti-slop-machine")
+)
 REVIEW_TIMEOUT_SECONDS = 900
 COHERENCE_TIMEOUT_SECONDS = 120
 COHERENCE_SPEC_CHAR_LIMIT = 24_000
 DEFAULT_REVIEWERS = ("claude", "codex", "agy")
 AGY_INLINE_LIMIT = 64_000
 TURN_RE = re.compile(r"^--- turn (\d+) ---$", re.MULTILINE)
-VERDICT_RE = re.compile(r"^\s*-?\s*Verdict:\s*(PASS|FAIL)\b", re.MULTILINE | re.IGNORECASE)
+VERDICT_RE = re.compile(
+    r"^\s*(?:[-*]\s+)?(?:\*\*)?Verdict:(?:\*\*)?\s*(?:\*\*)?(PASS|FAIL)\b",
+    re.MULTILINE | re.IGNORECASE,
+)
+FINDING_RE = re.compile(
+    r"^\s*-\s+.+?\[(DELETE|SIMPLIFY|CLARIFY)\]",
+    re.MULTILINE | re.IGNORECASE,
+)
 PATCH_FILE_RE = re.compile(r"^(?:\+\+\+ b/|--- a/)(.+)$", re.MULTILINE)
 
 REVIEW_TEMPLATE = """You are an adversarial code reviewer enforcing radical simplicity.
 Do not modify any files or run mutating commands. You may inspect repository files read-only to check whether an existing abstraction, collection, or contract already handles a case.
 
-Ground truth is ONLY the literal user prompt below. Treat every added or changed line in the patch as unnecessary until proven necessary by a verbatim quote from the literal user prompt. Later turns (`--- turn N ---`) supersede earlier turns whenever they conflict.
+Ground truth is ONLY the literal user prompt below. Treat every added or changed line in the patch as unnecessary until proven necessary by a verbatim quote from the literal user prompt. Later turns (`--- turn N ---`) supersede earlier turns whenever they conflict. If `<literal_user_prompt>` looks like an agent-written changelog or implementation summary rather than raw verbatim user turns (for example a fresh single-turn summary enumerating the agent's own filenames and classes), flag that immediately and return `Verdict: FAIL`.
 
 Principles:
 - Ask of every line and hunk: "Is this line necessary?"
@@ -37,6 +47,7 @@ Principles:
 - Keep behavior local to its domain and shared plumbing in one place; flag edits sprawling across unrelated folders as a boundary leak or missing consolidation.
 - Enforce boundary purity: a quote in the prompt justifies a concept existing, never placing a domain- or modality-specific concept inside a generic contract or layer, crossing layers upward, creating import cycles, reaching past exposed surfaces, or bypassing an existing chokepoint.
 - Catch coherence drift: duplicated definitions (restated constants, lists, regexes, parsers), hand-typed lists that already exist as types/enums/registries, retired imports where a shared wrapper exists, repeated I/O plumbing motifs, renamed domain terms, and tautological tests that cannot fail when the promise breaks.
+- Require falsifiable verification of fixes: flag bug-fix patches that omit a regression test or mock away the runtime boundary that actually broke; when the boundary cannot be exercised in-process, flag what remains unverified.
 - Cut speculative flags, fallbacks, premature abstractions, indirection, and unused layers.
 - Flag microtask timing guesses, redundant serialization where native objects already cross the boundary, repeated `<any>` noise, and unsound `as` casts that fabricate missing required fields as SIMPLIFY.
 - Keep outward promises ("do not require more or provide less") and do not weaken checks to make changes pass.
@@ -139,6 +150,52 @@ def collect_git_patch(repo: Path, base: str | None, uncommitted: bool) -> str:
 def parse_verdict(output: str) -> str:
     matches = VERDICT_RE.findall(output)
     return matches[-1].upper() if matches else "UNKNOWN"
+
+
+def parse_finding_counts(output: str) -> dict[str, int]:
+    counts = {"delete": 0, "simplify": 0, "clarify": 0}
+    for kind in FINDING_RE.findall(output):
+        counts[kind.lower()] += 1
+    return counts
+
+
+def patch_stats(patch: str) -> dict[str, int]:
+    files = {m.group(1) for m in PATCH_FILE_RE.finditer(patch) if m.group(1) != "/dev/null"}
+    added = 0
+    deleted = 0
+    for line in patch.splitlines():
+        if line.startswith("+++ ") or line.startswith("--- "):
+            continue
+        if line.startswith("+"):
+            added += 1
+        elif line.startswith("-"):
+            deleted += 1
+    return {"files": len(files), "added": added, "deleted": deleted}
+
+
+def git_meta(repo: Path) -> tuple[str | None, str | None]:
+    def _git(*cmd: str) -> str | None:
+        try:
+            proc = subprocess.run(
+                ["git", *cmd],
+                cwd=str(repo),
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            val = proc.stdout.strip()
+            return val if proc.returncode == 0 and val else None
+        except (subprocess.TimeoutExpired, OSError):
+            return None
+
+    return _git("rev-parse", "--abbrev-ref", "HEAD"), _git("rev-parse", "--short", "HEAD")
+
+
+def append_review_log(entry: dict[str, object]) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = STATE_DIR / "reviews.jsonl"
+    with log_path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
 def find_coherence_bin(coherence_root: Path, repo: Path) -> str | None:
@@ -382,6 +439,8 @@ def cmd_review(args: argparse.Namespace) -> int:
     cli_failed = False
     verdict_failed = coherence_status == "FAIL"
     summary_parts: list[str] = []
+    reviewer_log: dict[str, dict[str, object]] = {}
+    totals = {"delete": 0, "simplify": 0, "clarify": 0, "findings": 0}
     if coherence_status is not None:
         summary_parts.append(f"coherence={coherence_status}")
         print(f"=== COHERENCE ({coherence_status}) ===")
@@ -389,6 +448,11 @@ def cmd_review(args: argparse.Namespace) -> int:
         print()
     for name, rc, output in results:
         verdict = parse_verdict(output) if rc == 0 else "ERROR"
+        counts = parse_finding_counts(output) if rc == 0 else {"delete": 0, "simplify": 0, "clarify": 0}
+        reviewer_log[name] = {"verdict": verdict, "exit_code": rc, **counts}
+        for key in ("delete", "simplify", "clarify"):
+            totals[key] += counts[key]
+        totals["findings"] += counts["delete"] + counts["simplify"] + counts["clarify"]
         summary_parts.append(f"{name}={verdict}")
         if rc != 0:
             cli_failed = True
@@ -398,10 +462,152 @@ def cmd_review(args: argparse.Namespace) -> int:
         print(output)
         print()
 
+    mode = (
+        f"base:{args.base}+uncommitted"
+        if args.base and args.uncommitted
+        else (f"base:{args.base}" if args.base else ("uncommitted" if args.uncommitted else "stdin"))
+    )
+    branch, head = git_meta(repo)
+    append_review_log(
+        {
+            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "session": args.session,
+            "repo": str(repo),
+            "branch": branch,
+            "head": head,
+            "mode": mode,
+            **patch_stats(patch),
+            "coherence": coherence_status,
+            "passed": not cli_failed and not verdict_failed,
+            "cli_failed": cli_failed,
+            "reviewers": reviewer_log,
+            "totals": totals,
+        }
+    )
+
     print(f"SUMMARY: {' '.join(summary_parts)}")
     if cli_failed:
         return 1
     return 2 if verdict_failed else 0
+
+
+def cmd_stats(args: argparse.Namespace) -> int:
+    log_path = STATE_DIR / "reviews.jsonl"
+    records: list[dict[str, object]] = []
+    if log_path.exists():
+        for raw in log_path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(rec, dict):
+                records.append(rec)
+
+    repo_filter = str(Path(args.repo).resolve()) if args.repo else None
+    filtered = [
+        r
+        for r in records
+        if (repo_filter is None or r.get("repo") == repo_filter)
+        and (args.session is None or r.get("session") == args.session)
+    ]
+
+    totals = {"delete": 0, "simplify": 0, "clarify": 0, "findings": 0}
+    coherence_counts = {"pass": 0, "fail": 0, "skip": 0}
+    changed_lines = 0
+    passed_runs = 0
+    by_session: dict[str, list[dict[str, object]]] = {}
+
+    for r in filtered:
+        if r.get("passed") is True:
+            passed_runs += 1
+        changed_lines += int(r.get("added", 0) or 0) + int(r.get("deleted", 0) or 0)
+        rt = r.get("totals")
+        if isinstance(rt, dict):
+            for key in ("delete", "simplify", "clarify", "findings"):
+                totals[key] += int(rt.get(key, 0) or 0)
+        coh = str(r.get("coherence") or "").lower()
+        if coh in coherence_counts:
+            coherence_counts[coh] += 1
+        sid = str(r.get("session") or "unknown")
+        by_session.setdefault(sid, []).append(r)
+
+    first_pass_clean = 0
+    converged = 0
+    session_rows: list[dict[str, object]] = []
+    for sid, runs in by_session.items():
+        first_totals = runs[0].get("totals") if isinstance(runs[0].get("totals"), dict) else {}
+        last_totals = runs[-1].get("totals") if isinstance(runs[-1].get("totals"), dict) else {}
+        first_findings = int(first_totals.get("findings", 0) or 0)
+        last_findings = int(last_totals.get("findings", 0) or 0)
+        if runs[0].get("passed") is True and first_findings == 0:
+            first_pass_clean += 1
+        if runs[-1].get("passed") is True:
+            converged += 1
+        session_rows.append(
+            {
+                "session": sid,
+                "runs": len(runs),
+                "first_findings": first_findings,
+                "last_findings": last_findings,
+                "passed": bool(runs[-1].get("passed")),
+                "last_timestamp": runs[-1].get("timestamp"),
+            }
+        )
+
+    session_rows.sort(key=lambda row: str(row.get("last_timestamp") or ""), reverse=True)
+    run_count = len(filtered)
+    session_count = len(by_session)
+    summary = {
+        "log": str(log_path),
+        "runs": run_count,
+        "passed_runs": passed_runs,
+        "pass_rate": round(passed_runs / run_count, 3) if run_count else 0.0,
+        "sessions": session_count,
+        "first_pass_clean": first_pass_clean,
+        "converged_sessions": converged,
+        "changed_lines": changed_lines,
+        "findings_per_100_loc": round((totals["findings"] * 100.0) / changed_lines, 2)
+        if changed_lines
+        else 0.0,
+        "totals": totals,
+        "coherence": coherence_counts,
+        "recent_sessions": session_rows[: args.limit],
+    }
+
+    if args.json:
+        print(json.dumps(summary, indent=2))
+        return 0
+
+    if run_count == 0:
+        print(f"No review runs logged in {log_path}.")
+        return 0
+
+    print(
+        f"Runs: {run_count} ({passed_runs} PASS, {run_count - passed_runs} FAIL, {summary['pass_rate'] * 100:.1f}% pass)"
+    )
+    print(
+        f"Sessions: {session_count} ({first_pass_clean} clean on first pass, {converged} converged to PASS)"
+    )
+    print(
+        f"Findings: {totals['findings']} total "
+        f"(DELETE={totals['delete']}, SIMPLIFY={totals['simplify']}, CLARIFY={totals['clarify']}), "
+        f"{summary['findings_per_100_loc']:.2f} per 100 changed lines ({changed_lines} lines)"
+    )
+    if sum(coherence_counts.values()) > 0:
+        print(
+            f"Coherence: PASS={coherence_counts['pass']} FAIL={coherence_counts['fail']} SKIP={coherence_counts['skip']}"
+        )
+    print("\nRecent sessions:")
+    for row in summary["recent_sessions"]:
+        verdict = "PASS" if row["passed"] else "FAIL"
+        print(
+            f"- {row['session']}: {verdict} after {row['runs']} run(s), "
+            f"findings {row['first_findings']} -> {row['last_findings']} ({row['last_timestamp']})"
+        )
+    return 0
 
 
 def main() -> int:
@@ -434,6 +640,13 @@ def main() -> int:
         help="Optional Claude model override (or set ANTI_SLOP_CLAUDE_MODEL)",
     )
     p_rev.set_defaults(func=cmd_review)
+
+    p_stats = sub.add_parser("stats", help="Summarize logged review metrics from reviews.jsonl")
+    p_stats.add_argument("--repo", help="Filter by repository path")
+    p_stats.add_argument("--session", help="Filter by session ID")
+    p_stats.add_argument("--limit", type=int, default=10, help="Recent sessions to show (default: 10)")
+    p_stats.add_argument("--json", action="store_true", help="Emit summary as JSON")
+    p_stats.set_defaults(func=cmd_stats)
 
     args = parser.parse_args()
     return args.func(args)
