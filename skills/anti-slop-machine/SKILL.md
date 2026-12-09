@@ -108,13 +108,14 @@ After applying cuts, simplifications, or clarified changes, re-run `review` on t
 
 Before telling the user a change or fix works, verify the exact runtime path that changed (live check, integration test, or a regression test that failed before the fix without mocking away the broken boundary). Never claim a fix works from static reasoning alone. If part of the path cannot be verified directly in the current environment, state clearly what was verified and what was not verified so the user knows what remains an untested hypothesis.
 
-### 6. Track slop over time (`reviews.jsonl` and `stats`)
+### 6. Track slop over time (`events.db` and `stats`)
 
-Every `review` run automatically appends a structured JSONL record to `~/.local/state/anti-slop-machine/reviews.jsonl` (overridable via `ANTI_SLOP_STATE_DIR`) containing the session ID, repo, branch, HEAD commit, changed lines, Coherence status, per-reviewer verdicts, and `DELETE` / `SIMPLIFY` / `CLARIFY` finding counts.
+Every `record` and `review` command appends event rows to an event-sourced SQLite database at `~/.local/state/anti-slop-machine/events.db` (overridable via `ANTI_SLOP_STATE_DIR`). Each row in the `events` table represents one event (`prompt.recorded`, `review.completed`, `reviewer.verdict`, or `finding.raised`) with indexed filter columns (`ts`, `event_type`, `session`, `run_id`, `repo`, `branch`, `head`, `reviewer`, `kind`, `verdict`, `file`, `coherence`, `passed`, `added`, `deleted`) plus a `payload` JSON column.
 
-Inspect trends across sessions or for a single repo:
+Inspect trends via `stats` or query `events.db` directly with SQL:
 
 ```bash
 python3 <skill-dir>/scripts/anti-slop.py stats --repo <path>
-python3 <skill-dir>/scripts/anti-slop.py stats --json
+python3 <skill-dir>/scripts/anti-slop.py stats --kind DELETE --reviewer codex --json
+sqlite3 ~/.local/state/anti-slop-machine/events.db "SELECT file, kind, COUNT(*) FROM events WHERE event_type='finding.raised' GROUP BY file, kind ORDER BY 3 DESC LIMIT 10;"
 ```

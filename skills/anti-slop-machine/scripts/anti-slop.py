@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 
@@ -30,10 +31,36 @@ VERDICT_RE = re.compile(
     re.MULTILINE | re.IGNORECASE,
 )
 FINDING_RE = re.compile(
-    r"^\s*-\s+.+?\[(DELETE|SIMPLIFY|CLARIFY)\]",
+    r"^\s*-\s+([^\[\n]+?)\s+\[(DELETE|SIMPLIFY|CLARIFY)\](?:\s*\|\s*Prompt quote:\s*(.+?))?(?:\s*\|\s*Action:\s*(.+))?$",
     re.MULTILINE | re.IGNORECASE,
 )
 PATCH_FILE_RE = re.compile(r"^(?:\+\+\+ b/|--- a/)(.+)$", re.MULTILINE)
+
+EVENTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  session TEXT NOT NULL,
+  run_id TEXT,
+  repo TEXT,
+  branch TEXT,
+  head TEXT,
+  reviewer TEXT,
+  kind TEXT,
+  verdict TEXT,
+  file TEXT,
+  coherence TEXT,
+  passed INTEGER,
+  added INTEGER,
+  deleted INTEGER,
+  payload TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_type_ts ON events(event_type, ts);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session, id);
+CREATE INDEX IF NOT EXISTS idx_events_repo ON events(repo, event_type);
+CREATE INDEX IF NOT EXISTS idx_events_file ON events(file, kind);
+"""
 
 REVIEW_TEMPLATE = """You are an adversarial code reviewer enforcing radical simplicity.
 Do not modify any files or run mutating commands. You may inspect repository files read-only to check whether an existing abstraction, collection, or contract already handles a case.
@@ -98,6 +125,17 @@ def cmd_record(args: argparse.Namespace) -> int:
     with path.open("a", encoding="utf-8") as fh:
         fh.write(f"{prefix}--- turn {next_turn} ---\n{body}")
 
+    append_events(
+        [
+            {
+                "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "event_type": "prompt.recorded",
+                "session": session_id,
+                "payload": {"turn": next_turn, "chars": len(text.strip())},
+            }
+        ]
+    )
+
     print(f"session={session_id}")
     print(f"turn={next_turn}")
     print(f"path={path}")
@@ -152,11 +190,26 @@ def parse_verdict(output: str) -> str:
     return matches[-1].upper() if matches else "UNKNOWN"
 
 
-def parse_finding_counts(output: str) -> dict[str, int]:
-    counts = {"delete": 0, "simplify": 0, "clarify": 0}
-    for kind in FINDING_RE.findall(output):
-        counts[kind.lower()] += 1
-    return counts
+def parse_findings(output: str) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+    for m in FINDING_RE.finditer(output):
+        target = m.group(1).strip().strip("`")
+        kind = m.group(2).upper()
+        quote = (m.group(3) or "").strip()
+        action = (m.group(4) or "").strip()
+        # Extract leading file path before ":line" or " + " when target looks like a path.
+        first_ref = target.split("+")[0].split(";")[0].strip().strip("`")
+        file_path = first_ref.split(":", 1)[0].strip() if ("/" in first_ref or "." in first_ref) else ""
+        findings.append(
+            {
+                "target": target,
+                "file": file_path,
+                "kind": kind,
+                "quote": quote,
+                "action": action,
+            }
+        )
+    return findings
 
 
 def patch_stats(patch: str) -> dict[str, int]:
@@ -191,11 +244,47 @@ def git_meta(repo: Path) -> tuple[str | None, str | None]:
     return _git("rev-parse", "--abbrev-ref", "HEAD"), _git("rev-parse", "--short", "HEAD")
 
 
-def append_review_log(entry: dict[str, object]) -> None:
+def open_events_db() -> sqlite3.Connection:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
-    log_path = STATE_DIR / "reviews.jsonl"
-    with log_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry, sort_keys=True) + "\n")
+    conn = sqlite3.connect(str(STATE_DIR / "events.db"))
+    conn.row_factory = sqlite3.Row
+    conn.executescript(EVENTS_SCHEMA)
+    return conn
+
+
+def append_events(events: list[dict[str, object]]) -> None:
+    if not events:
+        return
+    with open_events_db() as conn:
+        conn.executemany(
+            """
+            INSERT INTO events (
+              ts, event_type, session, run_id, repo, branch, head,
+              reviewer, kind, verdict, file, coherence, passed, added, deleted, payload
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    ev["ts"],
+                    ev["event_type"],
+                    ev["session"],
+                    ev.get("run_id"),
+                    ev.get("repo"),
+                    ev.get("branch"),
+                    ev.get("head"),
+                    ev.get("reviewer"),
+                    ev.get("kind"),
+                    ev.get("verdict"),
+                    ev.get("file") or None,
+                    ev.get("coherence"),
+                    ev.get("passed"),
+                    ev.get("added"),
+                    ev.get("deleted"),
+                    json.dumps(ev.get("payload", {}), sort_keys=True),
+                )
+                for ev in events
+            ],
+        )
 
 
 def find_coherence_bin(coherence_root: Path, repo: Path) -> str | None:
@@ -439,7 +528,26 @@ def cmd_review(args: argparse.Namespace) -> int:
     cli_failed = False
     verdict_failed = coherence_status == "FAIL"
     summary_parts: list[str] = []
-    reviewer_log: dict[str, dict[str, object]] = {}
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run_id = secrets.token_hex(6)
+    branch, head = git_meta(repo)
+    pstats = patch_stats(patch)
+    mode = (
+        f"base:{args.base}+uncommitted"
+        if args.base and args.uncommitted
+        else (f"base:{args.base}" if args.base else ("uncommitted" if args.uncommitted else "stdin"))
+    )
+    base_fields = {
+        "ts": ts,
+        "session": args.session,
+        "run_id": run_id,
+        "repo": str(repo),
+        "branch": branch,
+        "head": head,
+        "coherence": coherence_status,
+    }
+    reviewer_events: list[dict[str, object]] = []
+    finding_events: list[dict[str, object]] = []
     totals = {"delete": 0, "simplify": 0, "clarify": 0, "findings": 0}
     if coherence_status is not None:
         summary_parts.append(f"coherence={coherence_status}")
@@ -448,11 +556,34 @@ def cmd_review(args: argparse.Namespace) -> int:
         print()
     for name, rc, output in results:
         verdict = parse_verdict(output) if rc == 0 else "ERROR"
-        counts = parse_finding_counts(output) if rc == 0 else {"delete": 0, "simplify": 0, "clarify": 0}
-        reviewer_log[name] = {"verdict": verdict, "exit_code": rc, **counts}
+        findings = parse_findings(output) if rc == 0 else []
+        counts = {"delete": 0, "simplify": 0, "clarify": 0}
+        for f in findings:
+            counts[f["kind"].lower()] += 1
+            finding_events.append(
+                {
+                    **base_fields,
+                    "event_type": "finding.raised",
+                    "reviewer": name,
+                    "kind": f["kind"],
+                    "verdict": verdict,
+                    "file": f["file"],
+                    "payload": {"target": f["target"], "quote": f["quote"], "action": f["action"]},
+                }
+            )
         for key in ("delete", "simplify", "clarify"):
             totals[key] += counts[key]
-        totals["findings"] += counts["delete"] + counts["simplify"] + counts["clarify"]
+        totals["findings"] += len(findings)
+        reviewer_events.append(
+            {
+                **base_fields,
+                "event_type": "reviewer.verdict",
+                "reviewer": name,
+                "verdict": verdict,
+                "passed": 1 if rc == 0 and verdict == "PASS" else 0,
+                "payload": {"exit_code": rc, **counts, "findings": len(findings)},
+            }
+        )
         summary_parts.append(f"{name}={verdict}")
         if rc != 0:
             cli_failed = True
@@ -462,27 +593,21 @@ def cmd_review(args: argparse.Namespace) -> int:
         print(output)
         print()
 
-    mode = (
-        f"base:{args.base}+uncommitted"
-        if args.base and args.uncommitted
-        else (f"base:{args.base}" if args.base else ("uncommitted" if args.uncommitted else "stdin"))
-    )
-    branch, head = git_meta(repo)
-    append_review_log(
-        {
-            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "session": args.session,
-            "repo": str(repo),
-            "branch": branch,
-            "head": head,
-            "mode": mode,
-            **patch_stats(patch),
-            "coherence": coherence_status,
-            "passed": not cli_failed and not verdict_failed,
-            "cli_failed": cli_failed,
-            "reviewers": reviewer_log,
-            "totals": totals,
-        }
+    passed = not cli_failed and not verdict_failed
+    append_events(
+        [
+            {
+                **base_fields,
+                "event_type": "review.completed",
+                "verdict": "ERROR" if cli_failed else ("PASS" if passed else "FAIL"),
+                "passed": 1 if passed else 0,
+                "added": pstats["added"],
+                "deleted": pstats["deleted"],
+                "payload": {"mode": mode, "files": pstats["files"], "cli_failed": cli_failed, **totals},
+            },
+            *reviewer_events,
+            *finding_events,
+        ]
     )
 
     print(f"SUMMARY: {' '.join(summary_parts)}")
@@ -492,59 +617,104 @@ def cmd_review(args: argparse.Namespace) -> int:
 
 
 def cmd_stats(args: argparse.Namespace) -> int:
-    log_path = STATE_DIR / "reviews.jsonl"
-    records: list[dict[str, object]] = []
-    if log_path.exists():
-        for raw in log_path.read_text(encoding="utf-8").splitlines():
-            line = raw.strip()
-            if not line:
-                continue
-            try:
-                rec = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if isinstance(rec, dict):
-                records.append(rec)
+    db_path = STATE_DIR / "events.db"
+    if not db_path.exists():
+        if args.json:
+            print(json.dumps({"db": str(db_path), "runs": 0}, indent=2))
+        else:
+            print(f"No events logged in {db_path}.")
+        return 0
 
-    repo_filter = str(Path(args.repo).resolve()) if args.repo else None
-    filtered = [
-        r
-        for r in records
-        if (repo_filter is None or r.get("repo") == repo_filter)
-        and (args.session is None or r.get("session") == args.session)
-    ]
+    clauses: list[str] = []
+    params: list[object] = []
+    if args.repo:
+        clauses.append("repo = ?")
+        params.append(str(Path(args.repo).resolve()))
+    if args.session:
+        clauses.append("session = ?")
+        params.append(args.session)
+    if args.branch:
+        clauses.append("branch = ?")
+        params.append(args.branch)
+    where_base = (" AND ".join(clauses)) if clauses else "1=1"
+
+    finding_clauses = list(clauses)
+    finding_params = list(params)
+    if args.reviewer:
+        finding_clauses.append("reviewer = ?")
+        finding_params.append(args.reviewer)
+    if args.kind:
+        finding_clauses.append("kind = ?")
+        finding_params.append(args.kind.upper())
+    if args.file:
+        finding_clauses.append("file LIKE ?")
+        finding_params.append(f"%{args.file}%")
+    where_findings = (" AND ".join(finding_clauses)) if finding_clauses else "1=1"
+
+    with open_events_db() as conn:
+        review_rows = conn.execute(
+            f"""
+            SELECT id, ts, session, run_id, coherence, passed, added, deleted, payload
+            FROM events
+            WHERE event_type = 'review.completed' AND {where_base}
+            ORDER BY id ASC
+            """,
+            params,
+        ).fetchall()
+
+        kind_rows = conn.execute(
+            f"""
+            SELECT kind, COUNT(*) AS n
+            FROM events
+            WHERE event_type = 'finding.raised' AND {where_findings}
+            GROUP BY kind
+            """,
+            finding_params,
+        ).fetchall()
+
+        top_files_rows = conn.execute(
+            f"""
+            SELECT file, COUNT(*) AS n
+            FROM events
+            WHERE event_type = 'finding.raised' AND file IS NOT NULL AND {where_findings}
+            GROUP BY file
+            ORDER BY n DESC, file ASC
+            LIMIT 5
+            """,
+            finding_params,
+        ).fetchall()
 
     totals = {"delete": 0, "simplify": 0, "clarify": 0, "findings": 0}
+    for row in kind_rows:
+        key = str(row["kind"] or "").lower()
+        if key in ("delete", "simplify", "clarify"):
+            totals[key] = int(row["n"])
+            totals["findings"] += int(row["n"])
+
     coherence_counts = {"pass": 0, "fail": 0, "skip": 0}
     changed_lines = 0
     passed_runs = 0
-    by_session: dict[str, list[dict[str, object]]] = {}
-
-    for r in filtered:
-        if r.get("passed") is True:
+    by_session: dict[str, list[sqlite3.Row]] = {}
+    for row in review_rows:
+        if row["passed"] == 1:
             passed_runs += 1
-        changed_lines += int(r.get("added", 0) or 0) + int(r.get("deleted", 0) or 0)
-        rt = r.get("totals")
-        if isinstance(rt, dict):
-            for key in ("delete", "simplify", "clarify", "findings"):
-                totals[key] += int(rt.get(key, 0) or 0)
-        coh = str(r.get("coherence") or "").lower()
+        changed_lines += int(row["added"] or 0) + int(row["deleted"] or 0)
+        coh = str(row["coherence"] or "").lower()
         if coh in coherence_counts:
             coherence_counts[coh] += 1
-        sid = str(r.get("session") or "unknown")
-        by_session.setdefault(sid, []).append(r)
+        by_session.setdefault(str(row["session"]), []).append(row)
 
     first_pass_clean = 0
     converged = 0
     session_rows: list[dict[str, object]] = []
     for sid, runs in by_session.items():
-        first_totals = runs[0].get("totals") if isinstance(runs[0].get("totals"), dict) else {}
-        last_totals = runs[-1].get("totals") if isinstance(runs[-1].get("totals"), dict) else {}
-        first_findings = int(first_totals.get("findings", 0) or 0)
-        last_findings = int(last_totals.get("findings", 0) or 0)
-        if runs[0].get("passed") is True and first_findings == 0:
+        first_p = json.loads(runs[0]["payload"])
+        last_p = json.loads(runs[-1]["payload"])
+        first_findings = int(first_p.get("findings", 0) or 0)
+        last_findings = int(last_p.get("findings", 0) or 0)
+        if runs[0]["passed"] == 1 and first_findings == 0:
             first_pass_clean += 1
-        if runs[-1].get("passed") is True:
+        if runs[-1]["passed"] == 1:
             converged += 1
         session_rows.append(
             {
@@ -552,16 +722,17 @@ def cmd_stats(args: argparse.Namespace) -> int:
                 "runs": len(runs),
                 "first_findings": first_findings,
                 "last_findings": last_findings,
-                "passed": bool(runs[-1].get("passed")),
-                "last_timestamp": runs[-1].get("timestamp"),
+                "passed": runs[-1]["passed"] == 1,
+                "last_ts": runs[-1]["ts"],
             }
         )
 
-    session_rows.sort(key=lambda row: str(row.get("last_timestamp") or ""), reverse=True)
-    run_count = len(filtered)
+    session_rows.sort(key=lambda row: str(row.get("last_ts") or ""), reverse=True)
+    run_count = len(review_rows)
     session_count = len(by_session)
+    top_files = [{"file": row["file"], "findings": int(row["n"])} for row in top_files_rows]
     summary = {
-        "log": str(log_path),
+        "db": str(db_path),
         "runs": run_count,
         "passed_runs": passed_runs,
         "pass_rate": round(passed_runs / run_count, 3) if run_count else 0.0,
@@ -574,6 +745,7 @@ def cmd_stats(args: argparse.Namespace) -> int:
         else 0.0,
         "totals": totals,
         "coherence": coherence_counts,
+        "top_files": top_files,
         "recent_sessions": session_rows[: args.limit],
     }
 
@@ -581,8 +753,8 @@ def cmd_stats(args: argparse.Namespace) -> int:
         print(json.dumps(summary, indent=2))
         return 0
 
-    if run_count == 0:
-        print(f"No review runs logged in {log_path}.")
+    if run_count == 0 and totals["findings"] == 0:
+        print(f"No matching events in {db_path}.")
         return 0
 
     print(
@@ -600,13 +772,18 @@ def cmd_stats(args: argparse.Namespace) -> int:
         print(
             f"Coherence: PASS={coherence_counts['pass']} FAIL={coherence_counts['fail']} SKIP={coherence_counts['skip']}"
         )
-    print("\nRecent sessions:")
-    for row in summary["recent_sessions"]:
-        verdict = "PASS" if row["passed"] else "FAIL"
-        print(
-            f"- {row['session']}: {verdict} after {row['runs']} run(s), "
-            f"findings {row['first_findings']} -> {row['last_findings']} ({row['last_timestamp']})"
-        )
+    if top_files:
+        print("\nTop flagged files:")
+        for tf in top_files:
+            print(f"- {tf['file']}: {tf['findings']}")
+    if summary["recent_sessions"]:
+        print("\nRecent sessions:")
+        for row in summary["recent_sessions"]:
+            verdict = "PASS" if row["passed"] else "FAIL"
+            print(
+                f"- {row['session']}: {verdict} after {row['runs']} run(s), "
+                f"findings {row['first_findings']} -> {row['last_findings']} ({row['last_ts']})"
+            )
     return 0
 
 
@@ -641,9 +818,13 @@ def main() -> int:
     )
     p_rev.set_defaults(func=cmd_review)
 
-    p_stats = sub.add_parser("stats", help="Summarize logged review metrics from reviews.jsonl")
+    p_stats = sub.add_parser("stats", help="Query event-sourced review metrics from events.db")
     p_stats.add_argument("--repo", help="Filter by repository path")
     p_stats.add_argument("--session", help="Filter by session ID")
+    p_stats.add_argument("--branch", help="Filter by git branch")
+    p_stats.add_argument("--reviewer", help="Filter findings by reviewer (claude, codex, agy)")
+    p_stats.add_argument("--kind", help="Filter findings by kind (DELETE, SIMPLIFY, CLARIFY)")
+    p_stats.add_argument("--file", help="Filter findings by file substring")
     p_stats.add_argument("--limit", type=int, default=10, help="Recent sessions to show (default: 10)")
     p_stats.add_argument("--json", action="store_true", help="Emit summary as JSON")
     p_stats.set_defaults(func=cmd_stats)
